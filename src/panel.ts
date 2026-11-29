@@ -7,6 +7,7 @@ import type MutextumPlugin from "../main";
 import { writeOutputFromPanel, SUPPORTED_EXTENSIONS } from "./ui";
 
 export const VIEW_TYPE_MUTEXTUM = "mutextum-panel";
+const QUEUE_LOCKED_MSG = "Queue is locked while converting.";
 
 // ──────────────────────────────────────────────
 // Queue item
@@ -169,8 +170,14 @@ export class MutextumPanel extends ItemView {
     }
 
     private async handleDroppedFiles(files: FileList): Promise<void> {
+        if (this.isConverting) {
+            new Notice(QUEUE_LOCKED_MSG);
+            return;
+        }
+
         let added = 0;
         let rejected = 0;
+        let locked = false;
 
         for (let i = 0; i < files.length; i++) {
             const file = files[i];
@@ -181,6 +188,12 @@ export class MutextumPanel extends ItemView {
             }
 
             const bytes = new Uint8Array(await file.arrayBuffer());
+
+            if (this.isConverting) {
+                locked = true;
+                break;
+            }
+
             const basename = file.name.replace(/\.[^.]+$/, "");
 
             if (this.queue.some((q) => q.fileName === file.name)) {
@@ -207,7 +220,11 @@ export class MutextumPanel extends ItemView {
                 `${rejected} file${rejected === 1 ? "" : "s"} skipped: unsupported format.`
             );
         }
+        if (locked) {
+            new Notice(QUEUE_LOCKED_MSG);
+        }
     }
+
 
     // ──────────────────────────────────────────
     // Vault picker + external add
@@ -220,6 +237,10 @@ export class MutextumPanel extends ItemView {
     }
 
     addVaultFile(file: TFile): void {
+        if (this.isConverting) {
+            new Notice(QUEUE_LOCKED_MSG);
+            return;
+        }
         if (this.queue.some((q) => q.vaultFile?.path === file.path)) {
             new Notice(`${file.name} is already in the queue.`);
             return;
@@ -234,11 +255,13 @@ export class MutextumPanel extends ItemView {
         this.renderQueue();
     }
 
+
     // ──────────────────────────────────────────
     // Queue rendering
     // ──────────────────────────────────────────
 
     private removeFromQueue(index: number): void {
+        if (this.isConverting) return;
         this.queue.splice(index, 1);
         this.renderQueue();
     }
@@ -258,14 +281,17 @@ export class MutextumPanel extends ItemView {
             const row = this.listEl.createDiv({ cls: "mutextum-queue-item" });
             row.createSpan({ text: item.fileName });
 
-            const delBtn = row.createDiv({ cls: "clickable-icon mutextum-delete-btn" });
-            setIcon(delBtn, "x");
-            delBtn.setAttribute("aria-label", "Remove from queue");
-            delBtn.onclick = () => this.removeFromQueue(index);
+            if (!this.isConverting) {
+                const delBtn = row.createDiv({ cls: "clickable-icon mutextum-delete-btn" });
+                setIcon(delBtn, "x");
+                delBtn.setAttribute("aria-label", "Remove from queue");
+                delBtn.onclick = () => this.removeFromQueue(index);
+            }
         });
 
         this.convertBtn.disabled = false;
     }
+
 
     // ──────────────────────────────────────────
     // Conversion
@@ -281,6 +307,7 @@ export class MutextumPanel extends ItemView {
         this.progressBar.show();
         this.progressBar.value = 0;
         this.statusEl.setText("");
+        this.renderQueue();
 
         const total = this.queue.length;
         let success = 0;
