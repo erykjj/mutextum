@@ -6,6 +6,10 @@
 
 ### Changed
 
+- Handle destination directory edge cases
+- Adjusted regex for edge cases
+- Prevent modifying queue while converting
+
 ### Fixed
 
 ### Removed
