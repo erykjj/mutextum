@@ -59,7 +59,7 @@ var MutextumSettingTab = class extends import_obsidian.PluginSettingTab {
             cls: "mutextum-settings-title"
           });
           headerEl.createSpan({
-            text: `v${"2.1.0"} (anydoc v${"0.2.4"})`,
+            text: `v${"2.2.0"} (anydoc v${"0.2.4"})`,
             cls: "mutextum-version-info"
           });
         }
@@ -185,7 +185,7 @@ var SUPPORTED_EXTENSIONS = [
   "csv"
 ];
 function cleanMarkdown(markdown) {
-  return markdown.replace(/\[([^\]]+)\]\(https?:\/\/[^)]*\.jw\.org\/[^)]+\)/g, "$1").replace(/\[([^\]]+)\]\(#[^)]+\)/g, "$1").replace(/<a\s[^>]*id="[^"]*"[^>]*><\/a>/g, "").replace(/\*\*\s+\*\*/g, " ").replace(/(?<!\*)\*(?!\*)\s+(?<!\*)\*(?!\*)/g, " ").replace(/\*\*\*\*/g, "").replace(/____/g, "__ __");
+  return markdown.replace(/\[([^\]]+)\]\(https?:\/\/[^)]*\.jw\.org\/[^)]+\)/g, "$1").replace(/\[([^\]]+)\]\(#[^)]+\)/g, "$1").replace(/<a\s[^>]*id="[^"]*"[^>]*><\/a>/g, "").replace(/\*\*[^\S\r\n]+\*\*/g, " ").replace(/(?<!\*)\*(?!\*)[^\S\r\n]+(?<!\*)\*(?!\*)/g, " ").replace(/(?<!\*)\*{4}(?!\*)/g, "");
 }
 async function writeOutputFromPanel(plugin, source, markdown, includeFrontmatterOverride) {
   const settings = plugin.settings;
@@ -354,7 +354,7 @@ function buildFrontmatter(source) {
     "---",
     `source: ${source.fileName}`,
     `converted: ${localIso}`,
-    `created by: mu/TEX/tum v${"2.1.0"}`,
+    `created by: mu/TEX/tum v${"2.2.0"}`,
     "---"
   ].join("\n");
 }
@@ -383,6 +383,7 @@ async function pathExists(app, path) {
 
 // src/panel.ts
 var VIEW_TYPE_MUTEXTUM = "mutextum-panel";
+var QUEUE_LOCKED_MSG = "Queue is locked while converting.";
 var FilePickerModal = class extends import_obsidian3.FuzzySuggestModal {
   constructor(app, onChoose) {
     super(app);
@@ -495,8 +496,13 @@ var MutextumPanel = class extends import_obsidian3.ItemView {
     });
   }
   async handleDroppedFiles(files) {
+    if (this.isConverting) {
+      new import_obsidian3.Notice(QUEUE_LOCKED_MSG);
+      return;
+    }
     let added = 0;
     let rejected = 0;
+    let locked = false;
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
@@ -505,6 +511,10 @@ var MutextumPanel = class extends import_obsidian3.ItemView {
         continue;
       }
       const bytes = new Uint8Array(await file.arrayBuffer());
+      if (this.isConverting) {
+        locked = true;
+        break;
+      }
       const basename = file.name.replace(/\.[^.]+$/, "");
       if (this.queue.some((q) => q.fileName === file.name)) {
         continue;
@@ -527,6 +537,9 @@ var MutextumPanel = class extends import_obsidian3.ItemView {
         `${rejected} file${rejected === 1 ? "" : "s"} skipped: unsupported format.`
       );
     }
+    if (locked) {
+      new import_obsidian3.Notice(QUEUE_LOCKED_MSG);
+    }
   }
   // ──────────────────────────────────────────
   // Vault picker + external add
@@ -537,6 +550,10 @@ var MutextumPanel = class extends import_obsidian3.ItemView {
     }).open();
   }
   addVaultFile(file) {
+    if (this.isConverting) {
+      new import_obsidian3.Notice(QUEUE_LOCKED_MSG);
+      return;
+    }
     if (this.queue.some((q) => q.vaultFile?.path === file.path)) {
       new import_obsidian3.Notice(`${file.name} is already in the queue.`);
       return;
@@ -554,6 +571,7 @@ var MutextumPanel = class extends import_obsidian3.ItemView {
   // Queue rendering
   // ──────────────────────────────────────────
   removeFromQueue(index) {
+    if (this.isConverting) return;
     this.queue.splice(index, 1);
     this.renderQueue();
   }
@@ -570,10 +588,12 @@ var MutextumPanel = class extends import_obsidian3.ItemView {
     this.queue.forEach((item, index) => {
       const row = this.listEl.createDiv({ cls: "mutextum-queue-item" });
       row.createSpan({ text: item.fileName });
-      const delBtn = row.createDiv({ cls: "clickable-icon mutextum-delete-btn" });
-      (0, import_obsidian3.setIcon)(delBtn, "x");
-      delBtn.setAttribute("aria-label", "Remove from queue");
-      delBtn.onclick = () => this.removeFromQueue(index);
+      if (!this.isConverting) {
+        const delBtn = row.createDiv({ cls: "clickable-icon mutextum-delete-btn" });
+        (0, import_obsidian3.setIcon)(delBtn, "x");
+        delBtn.setAttribute("aria-label", "Remove from queue");
+        delBtn.onclick = () => this.removeFromQueue(index);
+      }
     });
     this.convertBtn.disabled = false;
   }
@@ -589,6 +609,7 @@ var MutextumPanel = class extends import_obsidian3.ItemView {
     this.progressBar.show();
     this.progressBar.value = 0;
     this.statusEl.setText("");
+    this.renderQueue();
     const total = this.queue.length;
     let success = 0;
     let failed = 0;

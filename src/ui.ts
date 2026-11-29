@@ -28,9 +28,8 @@ export function cleanMarkdown(markdown: string): string {
         .replace(/\*\*[^\S\r\n]+\*\*/g, " ")
         // Merge adjacent italic spans separated by whitespace (never across line breaks)
         .replace(/(?<!\*)\*(?!\*)[^\S\r\n]+(?<!\*)\*(?!\*)/g, " ")
-        // Collapse truly-adjacent markers (no space between)
-        .replace(/\*\*\*\*/g, "")
-        .replace(/____/g, "__ __");
+        // Collapse truly-adjacent bold markers (exactly four stars only)
+        .replace(/(?<!\*)\*{4}(?!\*)/g, "");
 }
 
 // ──────────────────────────────────────────────
