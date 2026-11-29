@@ -4,6 +4,7 @@ import { App, ItemView, WorkspaceLeaf, TFile, Notice, FuzzySuggestModal, setIcon
 import { convertBytes } from "./converter";
 import type { ConversionHandle } from "./converter";
 import type MutextumPlugin from "../main";
+import { normalizeDestinationFolder } from "./settings";
 import { writeOutputFromPanel, SUPPORTED_EXTENSIONS } from "./ui";
 
 export const VIEW_TYPE_MUTEXTUM = "mutextum-panel";
@@ -106,8 +107,9 @@ export class MutextumPanel extends ItemView {
             value: this.plugin.settings.destinationFolder,
         });
         this.destFolderInput.onchange = () => {
-            this.plugin.settings.destinationFolder =
-                this.destFolderInput.value.trim() || "Imports";
+            const cleaned = normalizeDestinationFolder(this.destFolderInput.value);
+            this.destFolderInput.value = cleaned;
+            this.plugin.settings.destinationFolder = cleaned;
             void this.plugin.saveSettings();
         };
 

@@ -16,6 +16,24 @@ export const DEFAULT_SETTINGS: MutextumSettings = {
     includeFrontmatter: true,
 };
 
+/**
+ * Cleans a destination folder path:
+ * - "/" is kept as-is (vault root)
+ * - "." and ".." segments and empty segments are removed
+ * - an empty result falls back to the default folder
+ */
+export function normalizeDestinationFolder(value: string): string {
+    const trimmed = value.trim();
+    if (trimmed === "/") return "/";
+
+    const cleaned = trimmed
+        .split("/")
+        .filter((segment) => segment !== "" && segment !== "." && segment !== "..")
+        .join("/");
+
+    return cleaned || DEFAULT_SETTINGS.destinationFolder;
+}
+
 export class MutextumSettingTab extends PluginSettingTab {
     plugin: MutextumPlugin;
 
@@ -26,10 +44,9 @@ export class MutextumSettingTab extends PluginSettingTab {
 
     async setControlValue(key: string, value: unknown): Promise<void> {
         if (key === "destinationFolder") {
-            const trimmed = typeof value === "string" ? value.trim() : "";
-            if (trimmed === "") {
-                value = DEFAULT_SETTINGS.destinationFolder;
-            }
+            value = typeof value === "string"
+                ? normalizeDestinationFolder(value)
+                : DEFAULT_SETTINGS.destinationFolder;
         }
 
         (this.plugin.settings as unknown as Record<string, unknown>)[key] = value;
@@ -66,12 +83,6 @@ export class MutextumSettingTab extends PluginSettingTab {
                             type: "folder",
                             key: "destinationFolder",
                             defaultValue: "Imports",
-                            validate: (value: string) => {
-                                if (value.includes("..")) {
-                                    return "Folder path cannot contain '..'.";
-                                }
-                                return undefined;
-                            },
                         },
                     },
                     {
