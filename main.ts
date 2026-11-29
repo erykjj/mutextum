@@ -6,7 +6,7 @@ import { MutextumPanel, VIEW_TYPE_MUTEXTUM } from "./src/panel";
 import { SUPPORTED_EXTENSIONS } from "./src/ui";
 
 export default class MutextumPlugin extends Plugin {
-    settings: MutextumSettings = DEFAULT_SETTINGS;
+    settings: MutextumSettings = { ...DEFAULT_SETTINGS };
 
     async loadSettings(): Promise<void> {
         const saved = (await this.loadData()) as Partial<MutextumSettings> | null;
