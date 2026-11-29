@@ -24,10 +24,10 @@ export function cleanMarkdown(markdown: string): string {
         .replace(/\[([^\]]+)\]\(#[^)]+\)/g, "$1")
         // Strip bare HTML anchor tags like <a id="..."></a>
         .replace(/<a\s[^>]*id="[^"]*"[^>]*><\/a>/g, "")
-        // Merge adjacent bold spans separated by whitespace into one
-        .replace(/\*\*\s+\*\*/g, " ")
-        // Merge adjacent italic spans separated by whitespace into one
-        .replace(/(?<!\*)\*(?!\*)\s+(?<!\*)\*(?!\*)/g, " ")
+        // Merge adjacent bold spans separated by whitespace (never across line breaks)
+        .replace(/\*\*[^\S\r\n]+\*\*/g, " ")
+        // Merge adjacent italic spans separated by whitespace (never across line breaks)
+        .replace(/(?<!\*)\*(?!\*)[^\S\r\n]+(?<!\*)\*(?!\*)/g, " ")
         // Collapse truly-adjacent markers (no space between)
         .replace(/\*\*\*\*/g, "")
         .replace(/____/g, "__ __");
