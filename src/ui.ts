@@ -207,7 +207,7 @@ const WINDOWS_RESERVED = /^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]|CONIN\$|CONOUT\$)$
 
 export function sanitizeFilename(name: string): string {
     const cleaned = name
-        .replace(/[\\/:*?"<>|]/g, "")
+        .replace(/[\\/:*?"<>|#^[\]]/g, "")
         .replace(/\s+/g, " ")
         .trim()
         .replace(/[. ]+$/g, "");
