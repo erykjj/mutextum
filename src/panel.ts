@@ -8,6 +8,7 @@ import { normalizeDestinationFolder } from "./settings";
 import { writeOutputFromPanel, SUPPORTED_EXTENSIONS } from "./ui";
 
 export const VIEW_TYPE_MUTEXTUM = "mutextum-panel";
+const FAILURE_NOTICE_MS = 10000;
 const QUEUE_LOCKED_MSG = "Queue is locked while converting.";
 
 // ──────────────────────────────────────────────
@@ -340,7 +341,10 @@ export class MutextumPanel extends ItemView {
                     }
 
                     if (!result.ok) {
-                        new Notice(`Failed: ${item.fileName} \u2014 ${result.errorMessage}`);
+                        new Notice(
+                            `Failed: ${item.fileName} \u2014 ${result.errorMessage}`,
+                            FAILURE_NOTICE_MS
+                        );
                         failed++;
                     } else {
                         await writeOutputFromPanel(
@@ -353,7 +357,11 @@ export class MutextumPanel extends ItemView {
                     }
                 } catch (e) {
                     console.error("mutextum:", e);
-                    new Notice(`Failed: ${item.fileName}`);
+                    const msg = e instanceof Error ? e.message : String(e);
+                    new Notice(
+                        `Failed: ${item.fileName} \u2014 ${msg}`,
+                        FAILURE_NOTICE_MS
+                    );
                     failed++;
                 }
 
