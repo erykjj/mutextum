@@ -6,17 +6,20 @@
 
 ### Changed
 
+### Fixed
+
+### Removed
+
+____
+## 2.2.0 - 2026-11-29
+### Changed
+
 - Handle destination directory edge cases
 - Handle long filenames
 - Adjusted regex for edge cases
 - Prevent modifying queue while converting
 - Other minor tweaks and improvements
 
-### Fixed
-
-### Removed
-
-____
 ## 2.1.0 - 2026-11-05
 ### Added
 
@@ -56,6 +59,7 @@ ____
 - Initial *beta* release
 
 ____
+[2.2.0]:https://github.com/erykjj/mutextum/releases/tag/2.2.0
 [2.1.0]:https://github.com/erykjj/mutextum/releases/tag/2.1.0
 [2.0.4]:https://github.com/erykjj/mutextum/releases/tag/2.0.4
 [2.0.2]:https://github.com/erykjj/mutextum/releases/tag/2.0.2
