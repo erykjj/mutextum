@@ -31,6 +31,12 @@ var DEFAULT_SETTINGS = {
   destinationFolder: "Imports",
   includeFrontmatter: true
 };
+function normalizeDestinationFolder(value) {
+  const trimmed = value.trim();
+  if (trimmed === "/") return "/";
+  const cleaned = trimmed.split("/").filter((segment) => segment !== "" && segment !== "." && segment !== "..").join("/");
+  return cleaned || DEFAULT_SETTINGS.destinationFolder;
+}
 var MutextumSettingTab = class extends import_obsidian.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
@@ -38,10 +44,7 @@ var MutextumSettingTab = class extends import_obsidian.PluginSettingTab {
   }
   async setControlValue(key, value) {
     if (key === "destinationFolder") {
-      const trimmed = typeof value === "string" ? value.trim() : "";
-      if (trimmed === "") {
-        value = DEFAULT_SETTINGS.destinationFolder;
-      }
+      value = typeof value === "string" ? normalizeDestinationFolder(value) : DEFAULT_SETTINGS.destinationFolder;
     }
     this.plugin.settings[key] = value;
     await this.plugin.saveSettings();
@@ -74,13 +77,7 @@ var MutextumSettingTab = class extends import_obsidian.PluginSettingTab {
             control: {
               type: "folder",
               key: "destinationFolder",
-              defaultValue: "Imports",
-              validate: (value) => {
-                if (value.includes("..")) {
-                  return "Folder path cannot contain '..'.";
-                }
-                return void 0;
-              }
+              defaultValue: "Imports"
             }
           },
           {
@@ -307,8 +304,42 @@ async function uniquePath(app, path, isFolder) {
   return candidate;
 }
 var WINDOWS_RESERVED = /^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]|CONIN\$|CONOUT\$)$/i;
+var MAX_NAME_BYTES = 240;
+var NAME_KEEP_BYTES = 118;
+var utf8Encoder = new TextEncoder();
+function byteLength(text) {
+  return utf8Encoder.encode(text).length;
+}
+function takeFromStart(chars, maxBytes) {
+  let used = 0;
+  let count = 0;
+  for (const ch of chars) {
+    const size = byteLength(ch);
+    if (used + size > maxBytes) break;
+    used += size;
+    count++;
+  }
+  return chars.slice(0, count).join("");
+}
+function takeFromEnd(chars, maxBytes) {
+  let used = 0;
+  let count = 0;
+  for (let i = chars.length - 1; i >= 0; i--) {
+    const size = byteLength(chars[i]);
+    if (used + size > maxBytes) break;
+    used += size;
+    count++;
+  }
+  return chars.slice(chars.length - count).join("");
+}
 function sanitizeFilename(name) {
-  const cleaned = name.replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " ").trim().replace(/[. ]+$/g, "");
+  let cleaned = name.replace(/[\\/:*?"<>|#^[\]]/g, "").replace(/\s+/g, " ").trim().replace(/[. ]+$/g, "");
+  if (byteLength(cleaned) > MAX_NAME_BYTES) {
+    const chars = Array.from(cleaned);
+    const head = takeFromStart(chars, NAME_KEEP_BYTES).trimEnd();
+    const tail = takeFromEnd(chars, NAME_KEEP_BYTES).trimStart();
+    cleaned = `${head}\u2026${tail}`;
+  }
   if (!cleaned) return "Untitled";
   if (WINDOWS_RESERVED.test(cleaned)) return `_${cleaned}`;
   return cleaned;
@@ -383,6 +414,7 @@ async function pathExists(app, path) {
 
 // src/panel.ts
 var VIEW_TYPE_MUTEXTUM = "mutextum-panel";
+var FAILURE_NOTICE_MS = 1e4;
 var QUEUE_LOCKED_MSG = "Queue is locked while converting.";
 var FilePickerModal = class extends import_obsidian3.FuzzySuggestModal {
   constructor(app, onChoose) {
@@ -443,7 +475,9 @@ var MutextumPanel = class extends import_obsidian3.ItemView {
       value: this.plugin.settings.destinationFolder
     });
     this.destFolderInput.onchange = () => {
-      this.plugin.settings.destinationFolder = this.destFolderInput.value.trim() || "Imports";
+      const cleaned = normalizeDestinationFolder(this.destFolderInput.value);
+      this.destFolderInput.value = cleaned;
+      this.plugin.settings.destinationFolder = cleaned;
       void this.plugin.saveSettings();
     };
     const actionGroup = row1.createDiv({ cls: "mutextum-action-group" });
@@ -500,6 +534,7 @@ var MutextumPanel = class extends import_obsidian3.ItemView {
       new import_obsidian3.Notice(QUEUE_LOCKED_MSG);
       return;
     }
+    const singleDrop = files.length === 1;
     let added = 0;
     let rejected = 0;
     let locked = false;
@@ -510,15 +545,18 @@ var MutextumPanel = class extends import_obsidian3.ItemView {
         rejected++;
         continue;
       }
+      if (this.queue.some((q) => q.fileName === file.name)) {
+        if (singleDrop) {
+          new import_obsidian3.Notice(`${file.name} is already in the queue.`);
+        }
+        continue;
+      }
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (this.isConverting) {
         locked = true;
         break;
       }
       const basename = file.name.replace(/\.[^.]+$/, "");
-      if (this.queue.some((q) => q.fileName === file.name)) {
-        continue;
-      }
       this.queue.push({
         fileName: file.name,
         basename,
@@ -633,7 +671,10 @@ var MutextumPanel = class extends import_obsidian3.ItemView {
             break;
           }
           if (!result.ok) {
-            new import_obsidian3.Notice(`Failed: ${item.fileName} \u2014 ${result.errorMessage}`);
+            new import_obsidian3.Notice(
+              `Failed: ${item.fileName} \u2014 ${result.errorMessage}`,
+              FAILURE_NOTICE_MS
+            );
             failed++;
           } else {
             await writeOutputFromPanel(
@@ -646,7 +687,11 @@ var MutextumPanel = class extends import_obsidian3.ItemView {
           }
         } catch (e) {
           console.error("mutextum:", e);
-          new import_obsidian3.Notice(`Failed: ${item.fileName}`);
+          const msg = e instanceof Error ? e.message : String(e);
+          new import_obsidian3.Notice(
+            `Failed: ${item.fileName} \u2014 ${msg}`,
+            FAILURE_NOTICE_MS
+          );
           failed++;
         }
         this.progressBar.value = (i + 1) / total * 100;
@@ -677,7 +722,7 @@ var MutextumPanel = class extends import_obsidian3.ItemView {
 var MutextumPlugin = class extends import_obsidian4.Plugin {
   constructor() {
     super(...arguments);
-    this.settings = DEFAULT_SETTINGS;
+    this.settings = { ...DEFAULT_SETTINGS };
   }
   async loadSettings() {
     const saved = await this.loadData();
