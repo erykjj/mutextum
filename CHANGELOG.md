@@ -7,6 +7,7 @@
 ### Changed
 
 - Handle destination directory edge cases
+- Handle long filenames
 - Adjusted regex for edge cases
 - Prevent modifying queue while converting
 - Other minor tweaks and improvements
