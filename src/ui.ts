@@ -204,13 +204,54 @@ export async function uniquePath(app: App, path: string, isFolder: boolean): Pro
 // ──────────────────────────────────────────────
 
 const WINDOWS_RESERVED = /^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]|CONIN\$|CONOUT\$)$/i;
+const MAX_NAME_BYTES = 240;
+const NAME_KEEP_BYTES = 118;
+const utf8Encoder = new TextEncoder();
+
+function byteLength(text: string): number {
+    return utf8Encoder.encode(text).length;
+}
+
+function takeFromStart(chars: string[], maxBytes: number): string {
+    let used = 0;
+    let count = 0;
+    for (const ch of chars) {
+        const size = byteLength(ch);
+        if (used + size > maxBytes) break;
+        used += size;
+        count++;
+    }
+    return chars.slice(0, count).join("");
+}
+
+function takeFromEnd(chars: string[], maxBytes: number): string {
+    let used = 0;
+    let count = 0;
+    for (let i = chars.length - 1; i >= 0; i--) {
+        const size = byteLength(chars[i]);
+        if (used + size > maxBytes) break;
+        used += size;
+        count++;
+    }
+    return chars.slice(chars.length - count).join("");
+}
 
 export function sanitizeFilename(name: string): string {
-    const cleaned = name
+    let cleaned = name
         .replace(/[\\/:*?"<>|#^[\]]/g, "")
         .replace(/\s+/g, " ")
         .trim()
         .replace(/[. ]+$/g, "");
+
+    // Shorten very long names (measured in UTF-8 bytes):
+    // first 118 bytes + "…" + last 118 bytes
+    if (byteLength(cleaned) > MAX_NAME_BYTES) {
+        const chars = Array.from(cleaned); // by code point, so emoji aren't split
+        const head = takeFromStart(chars, NAME_KEEP_BYTES).trimEnd();
+        const tail = takeFromEnd(chars, NAME_KEEP_BYTES).trimStart();
+        cleaned = `${head}\u2026${tail}`;
+    }
+
     if (!cleaned) return "Untitled";
     if (WINDOWS_RESERVED.test(cleaned)) return `_${cleaned}`;
     return cleaned;
