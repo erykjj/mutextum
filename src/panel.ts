@@ -178,6 +178,7 @@ export class MutextumPanel extends ItemView {
             return;
         }
 
+        const singleDrop = files.length === 1;
         let added = 0;
         let rejected = 0;
         let locked = false;
@@ -190,6 +191,13 @@ export class MutextumPanel extends ItemView {
                 continue;
             }
 
+            if (this.queue.some((q) => q.fileName === file.name)) {
+                if (singleDrop) {
+                    new Notice(`${file.name} is already in the queue.`);
+                }
+                continue;
+            }
+
             const bytes = new Uint8Array(await file.arrayBuffer());
 
             if (this.isConverting) {
@@ -198,10 +206,6 @@ export class MutextumPanel extends ItemView {
             }
 
             const basename = file.name.replace(/\.[^.]+$/, "");
-
-            if (this.queue.some((q) => q.fileName === file.name)) {
-                continue;
-            }
 
             this.queue.push({
                 fileName: file.name,
