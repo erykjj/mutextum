@@ -10,6 +10,10 @@ A document converter for Obsidian. Import RTF, EPUB, CSV, Word, PowerPoint, Exce
 
 See [the security and privacy notes](https://github.com/erykjj/mutextum?tab=security-ov-file) for information on what this plugin does and does not do behind the scenes.
 
+<mark>**Note on third-party forks**</mark>
+
+**https://github.com/erykjj/mutextum is the official source for mu/TEX/tum**. This project is MIT-licensed, so forking is permitted. Any forks and repackaged versions that add functionality, modify behavior, or change the plugin's scope are not reviewed, endorsed, or supported by me, and *I cannot vouch for what they do with your data or your vault*.
+
 ---
 
 ## Features
